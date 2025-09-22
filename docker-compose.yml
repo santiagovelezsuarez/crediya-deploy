@@ -1,0 +1,149 @@
+services:
+  # Base de datos de Autenticación
+  postgres-auth:
+    image: postgres:15-alpine
+    container_name: crediya-postgres-auth
+    env_file:
+      - .env
+    environment:      
+      POSTGRES_DB: crediya_autenticacion
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d crediya_autenticacion"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data_auth:/var/lib/postgresql/data
+      - ./crediya-autenticacion/deployment/init-scripts:/docker-entrypoint-initdb.d/      
+    networks:
+      - crediya-network
+
+  # Base de datos de Solicitudes
+  postgres-solicitudes:
+    image: postgres:15-alpine
+    container_name: crediya-postgres-solicitudes
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: crediya_solicitudes
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d crediya_solicitudes"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data_solicitudes:/var/lib/postgresql/data
+      - ./crediya-solicitudes/deployment/init-scripts:/docker-entrypoint-initdb.d/
+    networks:
+      - crediya-network    
+
+  # Microservicio de Autenticación
+  crediya-autenticacion:
+    build:
+      context: ../crediya-autenticacion
+      dockerfile: deployment/Dockerfile
+    container_name: crediya-autenticacion
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: postgres-auth
+      DB_PORT: 5432
+      DB_NAME: crediya_autenticacion
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SERVER_PORT: 8080
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: us-east-2
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+    networks:
+      - crediya-network
+    restart: unless-stopped
+
+  # Microservicio de Solicitudes
+  crediya-solicitudes:
+    build:
+      context: ../crediya-solicitudes
+      dockerfile: deployment/Dockerfile
+    container_name: crediya-solicitudes
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: postgres-solicitudes
+      DB_PORT: 5432
+      DB_NAME: crediya_solicitudes
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SERVER_PORT: 8081
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: us-east-2
+    ports:
+      - "8081:8081"    
+    depends_on:
+      postgres-solicitudes:
+        condition: service_healthy
+    networks:
+      - crediya-network
+    restart: unless-stopped
+
+  # Base de datos de Reportes
+  dynamodb-reportes:
+    image: amazon/dynamodb-local:latest
+    container_name: crediya-dynamodb-reportes
+    command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /data"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./dynamodb_data:/data
+    working_dir: /home/dynamodblocal
+    networks:
+      - crediya-network
+
+  # Microservicio de Reportes
+  crediya-reportes:
+    build:
+      context: ../crediya-reportes
+      dockerfile: deployment/Dockerfile
+    container_name: crediya-reportes
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8082
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_REGION: us-east-2
+      DYNAMODB_ENDPOINT: http://dynamodb-reportes:8000
+    ports:
+      - "8082:8082"
+    depends_on:
+      - dynamodb-reportes
+    networks:
+      - crediya-network
+    restart: unless-stopped
+
+  
+  # Logging centralizado (Dev local)
+  dozzle:
+    image: amir20/dozzle:latest
+    ports:
+      - "8888:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  postgres_data_auth:
+  postgres_data_solicitudes:  
+
+networks:
+  crediya-network:
+    driver: bridge
