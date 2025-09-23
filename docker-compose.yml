@@ -100,10 +100,10 @@ services:
   # Base de datos de Reportes
   dynamodb-reportes:
     image: amazon/dynamodb-local:latest
-    container_name: crediya-dynamodb-reportes
+    container_name: crediya-dynamodb-reportes    
     command: "-jar DynamoDBLocal.jar -sharedDb -dbPath /data"
     ports:
-      - "8000:8000"
+      - "8000:8000"    
     volumes:
       - ./dynamodb_data:/data
     working_dir: /home/dynamodblocal
@@ -123,6 +123,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_REGION: us-east-2
       DYNAMODB_ENDPOINT: http://dynamodb-reportes:8000
+      QUEUE_REPORTES: ${QUEUE_REPORTES}
     ports:
       - "8082:8082"
     depends_on:
@@ -130,7 +131,6 @@ services:
     networks:
       - crediya-network
     restart: unless-stopped
-
   
   # Logging centralizado (Dev local)
   dozzle:

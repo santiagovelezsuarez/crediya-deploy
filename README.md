@@ -45,6 +45,9 @@ DYNAMODB_ENDPOINT=http://dynamodb-reportes:8000
 
 ``` bash
 docker compose up -d --build
+
+## Crear tablas en Dynamodb(Linux, mac, Git Bash)
+./init-dynamodb.sh
 ```
 
 ## logs
